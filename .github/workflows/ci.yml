@@ -1,12 +1,16 @@
 name: CI
 on: [push, pull_request]
 jobs:
-  compile:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Byte-compile sources
-        run: python -m compileall -q app.py
+      - name: Install test dependencies
+        run: pip install PyMuPDF python-docx pytest
+      - name: Run tests
+        run: python -m pytest -q
+      - name: Byte-compile the Streamlit entry point
+        run: python -m compileall -q app.py document_text.py
