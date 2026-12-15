@@ -1,10 +1,17 @@
 import streamlit as st
 from google import genai
 
-import fitz
-import docx
 import io
 import os
+
+from document_text import (
+    build_mcq_prompt,
+    build_qa_prompt,
+    build_summary_prompt,
+    build_true_false_prompt,
+    extract_docx,
+    extract_pdf,
+)
 from PIL import Image
 from dotenv import load_dotenv
 
@@ -29,7 +36,7 @@ def init_client(api_key):
 # ─────────────────────────────
 def get_model_name(client):
     try:
-        models = client.models.list()
+        models = list(client.models.list())
 
         priority = ["flash", "pro", "gemini"]
 
@@ -40,7 +47,7 @@ def get_model_name(client):
 
         return models[0].name if models else None
 
-    except:
+    except Exception:
         return None
 
 # ─────────────────────────────
@@ -65,14 +72,6 @@ def call_model(client, prompt):
 # ─────────────────────────────
 # FILE EXTRACTION
 # ─────────────────────────────
-def extract_pdf(file_bytes):
-    doc = fitz.open(stream=file_bytes, filetype="pdf")
-    return "\n".join(page.get_text() for page in doc)
-
-def extract_docx(file_bytes):
-    doc = docx.Document(io.BytesIO(file_bytes))
-    return "\n".join(p.text for p in doc.paragraphs if p.text.strip())
-
 def extract_image(file_bytes, client):
     image = Image.open(io.BytesIO(file_bytes))
 
@@ -92,55 +91,19 @@ def extract_image(file_bytes, client):
 # ─────────────────────────────
 
 def ask_question(client, text, q):
-    prompt = f"""
-Answer ONLY from document:
-
-{text[:12000]}
-
-Question: {q}
-"""
-    return call_model(client, prompt)
+    return call_model(client, build_qa_prompt(text, q))
 
 
 def summarize(client, text):
-    prompt = f"""
-Summarize this document in simple words:
-
-{text[:12000]}
-"""
-    return call_model(client, prompt)
+    return call_model(client, build_summary_prompt(text))
 
 
 def generate_mcqs(client, text, n):
-    prompt = f"""
-Create {n} multiple choice questions (MCQs) from this document.
-
-Format:
-Q: question
-A) option
-B) option
-C) option
-D) option
-Correct: A/B/C/D
-
-Document:
-{text[:10000]}
-"""
-    return call_model(client, prompt)
+    return call_model(client, build_mcq_prompt(text, n))
 
 
 def generate_true_false(client, text, n):
-    prompt = f"""
-Create {n} True/False questions from this document.
-
-Format:
-Q: statement
-Answer: True/False
-
-Document:
-{text[:10000]}
-"""
-    return call_model(client, prompt)
+    return call_model(client, build_true_false_prompt(text, n))
 
 # ─────────────────────────────
 # STREAMLIT SETUP
@@ -181,9 +144,9 @@ with st.sidebar:
     if file and st.session_state.client:
         data = file.read()
 
-        if file.name.endswith(".pdf"):
+        if file.name.lower().endswith(".pdf"):
             text = extract_pdf(data)
-        elif file.name.endswith(".docx"):
+        elif file.name.lower().endswith(".docx"):
             text = extract_docx(data)
         else:
             text = extract_image(data, st.session_state.client)
